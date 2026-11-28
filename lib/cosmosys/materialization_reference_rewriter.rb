@@ -22,6 +22,10 @@ module Cosmosys
       @issues = issues
       @attachment_id_map = attachment_id_map.dup.freeze
       @replacements = csid_map.merge(marker_map).merge(id_map)
+      unless @replacements.empty?
+        sources = Regexp.union(@replacements.keys.sort_by { |source| -source.length })
+        @reference_pattern = /(?<![A-Za-z0-9_-])#{sources}(?![A-Za-z0-9_-])/
+      end
       @editorial_marker_ids = marker_map.each_with_object({}) do |(source, target), result|
         next unless source.match?(/\Adocument:di\d+\z/) && target.match?(/\Adocument:di\d+\z/)
 
@@ -51,15 +55,13 @@ module Cosmosys
         target = @editorial_marker_ids[Regexp.last_match(2)]
         target ? "#{Regexp.last_match(1)}#{target}#{Regexp.last_match(3)}" : marker
       end
-      rewritten = replacements.sort_by { |source, _target| -source.length }.reduce(text) do |result, (source, target)|
-        result.gsub(/(?<![A-Za-z0-9_-])#{Regexp.escape(source)}(?![A-Za-z0-9_-])/, target)
-      end
-      self.class.rewrite_extensions(rewritten, attachment_id_map: @attachment_id_map)
+      text = text.gsub(@reference_pattern) { |source| @replacements.fetch(source) } if @reference_pattern
+      self.class.rewrite_extensions(text, attachment_id_map: @attachment_id_map)
     end
 
     private
 
-    attr_reader :issues, :replacements
+    attr_reader :issues
 
   end
 end
