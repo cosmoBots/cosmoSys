@@ -94,7 +94,7 @@ module Cosmosys
 
     def apply
       unless @transfer.applicable?
-        return render json: { error: 'Import is not awaiting confirmation' }, status: :unprocessable_entity if request.xhr?
+        return render json: { error: I18n.t(:error_cosmosys_ods_audit_awaiting) }, status: :unprocessable_entity if request.xhr?
 
         flash[:error] = l(:error_cosmosys_ods_import_failed)
         return redirect_to project_cosmosys_ods_transfer_path(@project, @transfer)

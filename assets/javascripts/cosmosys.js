@@ -27,7 +27,7 @@
     spinner.className = 'cosmosys-spinner';
     spinner.setAttribute('aria-hidden', 'true');
     var loadingText = document.createElement('span');
-    loadingText.textContent = content.dataset.loadingText || 'Loading…';
+    loadingText.textContent = content.dataset.loadingText;
     loading.appendChild(spinner);
     loading.appendChild(loadingText);
     content.replaceChildren(loading);
@@ -63,7 +63,7 @@
       delete content.dataset.loading;
       content.dataset.loaded = '0';
       if (error.name === 'AbortError') return;
-      content.textContent = content.dataset.errorText || 'Could not load this panel.';
+      content.textContent = content.dataset.errorText;
       content.dataset.failed = '1';
       console.error('Could not load deferred issue panel.', key, error);
     }).finally(function() {
@@ -120,7 +120,7 @@
     spinner.className = 'cosmosys-spinner';
     spinner.setAttribute('aria-hidden', 'true');
     var text = document.createElement('span');
-    text.textContent = panel.dataset.loadingText || 'Loading panel…';
+    text.textContent = panel.dataset.loadingText;
     loading.appendChild(spinner);
     loading.appendChild(text);
     panel.appendChild(loading);
@@ -148,7 +148,7 @@
       delete panel.dataset.loading;
       panel.dataset.loaded = '0';
       if (error.name === 'AbortError') return;
-      panel.textContent = panel.dataset.errorText || 'Could not load this panel. Select the tab to try again.';
+      panel.textContent = panel.dataset.errorText;
       console.error('Could not load deferred project diagram.', key, error);
     }).finally(function() {
       releaseDiagramRequestController(controller);
@@ -809,7 +809,7 @@
     document.body.appendChild(progress);
 
     function refreshProgress() {
-      var template = nodes[0].dataset.progressText || 'Loading diagrams: __LOADED__/__TOTAL__';
+      var template = nodes[0].dataset.progressText;
       progress.querySelector('[data-cosmosys-page-diagram-progress-text]').textContent = template
         .replace('__LOADED__', complete)
         .replace('__TOTAL__', total);
@@ -838,7 +838,7 @@
           if (error.name === 'AbortError') return;
           node.classList.remove('cosmosys-lazy-diagram');
           node.innerHTML = '<p class="nodata"></p>';
-          node.querySelector('p').textContent = node.dataset.errorText || 'Diagram unavailable';
+          node.querySelector('p').textContent = node.dataset.errorText;
         })
         .finally(function() {
           releaseDiagramRequestController(controller);
@@ -975,11 +975,11 @@
       '<span class="cosmosys-spinner" aria-hidden="true"></span>' +
       '<span data-cosmosys-report-diagram-progress-text></span>' +
       '<button type="button" class="cosmosys-report-diagram-progress-cancel" ' +
-        'data-cosmosys-report-diagram-cancel aria-label="' +
-        (report.dataset.diagramCancelText || 'Cancel diagram loading') + '" title="' +
-        (report.dataset.diagramCancelText || 'Cancel diagram loading') + '">' +
-        '&times;</button>' +
+        'data-cosmosys-report-diagram-cancel>&times;</button>' +
       '<progress max="' + total + '" value="0"></progress>';
+    var cancel = progress.querySelector('[data-cosmosys-report-diagram-cancel]');
+    cancel.setAttribute('aria-label', report.dataset.diagramCancelText);
+    cancel.title = report.dataset.diagramCancelText;
     document.body.appendChild(progress);
 
     function interpolate(template, values) {
@@ -996,8 +996,7 @@
           node.dataset.failed = '1';
           node.classList.add('cosmosys-report-diagram-cancelled');
           node.innerHTML = '<p class="cosmosys-report-diagram-cancelled-text"></p>';
-          node.querySelector('p').textContent = report.dataset.diagramCancelledText ||
-            'This diagram did not load';
+          node.querySelector('p').textContent = report.dataset.diagramCancelledText;
         }
       });
     }
@@ -1018,7 +1017,7 @@
       progress.classList.remove('cosmosys-progress-running');
       progress.classList.add('cosmosys-progress-failure');
       settled = total;
-      var text = interpolate(report.dataset.diagramCancelledTotalText || 'Diagram loading cancelled', { total: total });
+      var text = interpolate(report.dataset.diagramCancelledTotalText, { total: total });
       progress.querySelector('[data-cosmosys-report-diagram-progress-text]').textContent = text;
       progress.querySelector('progress').value = settled;
       progress.querySelector('[data-cosmosys-report-diagram-cancel]').setAttribute('disabled', 'disabled');
@@ -1032,7 +1031,7 @@
     function updateProgress() {
       var text;
       if (diagramLoadCancelled) {
-        text = interpolate(report.dataset.diagramCancelledTotalText || 'Diagram loading cancelled', { total: total });
+        text = interpolate(report.dataset.diagramCancelledTotalText, { total: total });
         progress.querySelector('progress').value = settled;
       } else if (settled < total) {
         text = interpolate(report.dataset.diagramProgressText, { loaded: settled, total: total });

@@ -14,7 +14,7 @@ module Cosmosys
       @yaml = params[:yaml].is_a?(String) ? params[:yaml] : ''
       scopes = @issue ? ModelYamlSelection::ITEM_SCOPES : ModelYamlSelection::PROJECT_SCOPES
       @scope = params[:scope].presence || (@issue ? 'node_and_descendants' : 'project')
-      raise ViewAudienceSelector::InvalidScope, 'Invalid example scope' unless @scope.is_a?(String) && scopes.map(&:to_s).include?(@scope)
+      raise ViewAudienceSelector::InvalidScope, I18n.t(:error_cosmosys_audit_yaml_scope) unless @scope.is_a?(String) && scopes.map(&:to_s).include?(@scope)
       unless request.post?
         @yaml = @source.description.to_s[/```(?:cosmosys-model|yaml)\s*\n(.*?)\n```/m, 1].to_s
         if params[:example] == '1' || @yaml.blank?
@@ -29,7 +29,7 @@ module Cosmosys
         @yaml = params[:yaml_file].read(ModelYamlDocument::MAX_BYTES + 1)
       elsif params[:attachment_id].present?
         attachment = @attachments.find { |candidate| candidate.id.to_s == params[:attachment_id].to_s }
-        raise ModelYamlDocument::Invalid, 'YAML attachment not available on this item' unless attachment
+        raise ModelYamlDocument::Invalid, I18n.t(:error_cosmosys_audit_yaml_attachment) unless attachment
         @yaml = File.open(attachment.diskfile, 'rb') { |file| file.read(ModelYamlDocument::MAX_BYTES + 1) }
       end
       document = ModelYamlDocument.new(@yaml, expected_profile: @project.csys_project_profile)

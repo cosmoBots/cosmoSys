@@ -55,8 +55,8 @@ module Cosmosys
     end
 
     def call
-      raise ExportError, 'Unsupported report format' unless FORMATS.key?(@format)
-      raise ExportError, 'The report is empty' if @input_blank
+      raise ExportError, I18n.t(:error_cosmosys_audit_report_format) unless FORMATS.key?(@format)
+      raise ExportError, I18n.t(:error_cosmosys_audit_report_empty) if @input_blank
 
       artifact_path = cached_artifact_path(@format)
       cache_state = valid_artifact?(artifact_path) ? 'warm' : 'cold'
@@ -67,7 +67,7 @@ module Cosmosys
         end
       end
 
-      raise ExportError, 'LibreOffice did not create the report' unless valid_artifact?(artifact_path)
+      raise ExportError, I18n.t(:error_cosmosys_audit_report_missing) unless valid_artifact?(artifact_path)
 
       FileUtils.touch(cache_root)
       prune_old_artifacts
@@ -181,7 +181,7 @@ module Cosmosys
     end
 
     def persist_artifact(source, destination)
-      raise ExportError, 'LibreOffice did not create the report' unless File.file?(source) && File.size?(source)
+      raise ExportError, I18n.t(:error_cosmosys_audit_report_missing) unless File.file?(source) && File.size?(source)
 
       temporary = "#{destination}.tmp-#{Process.pid}"
       FileUtils.cp(source, temporary)
@@ -978,7 +978,7 @@ module Cosmosys
       return if status.success?
 
       Rails.logger.error("cosmoSys report export failed: #{output}")
-      raise ExportError, 'LibreOffice could not generate the report'
+      raise ExportError, I18n.t(:error_cosmosys_audit_report_failed)
     end
 
     def macro_uri(odt_path, html_path)

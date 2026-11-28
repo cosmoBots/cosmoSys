@@ -8,7 +8,7 @@ module Cosmosys
     def self.call(entries:, relations:, profile:, focus: nil)
       flatten = lambda { |rows| rows.flat_map { |row| [row] + flatten.call(Array(row[:children])) } }
       entries = flatten.call(entries)
-      raise ModelYamlDocument::Invalid, 'Selection is too large for a YAML preview (500 items)' if entries.size > ModelYamlDocument::MAX_ITEMS
+      raise ModelYamlDocument::Invalid, I18n.t(:error_cosmosys_audit_yaml_limit) if entries.size > ModelYamlDocument::MAX_ITEMS
       dialect = ModelYamlDialects.fetch(profile)
       types = dialect.types.invert
       ids = entries.map { |entry| entry.fetch(:issue).id }.to_set
@@ -17,7 +17,7 @@ module Cosmosys
       entries.each_with_index do |entry, index|
         issue = entry.fetch(:issue)
         type = types[issue.cosmosys_item_kind_key]
-        raise ModelYamlDocument::Invalid, "Unsupported item profile #{issue.cosmosys_item_kind_key}" unless type
+        raise ModelYamlDocument::Invalid, I18n.t(:error_cosmosys_audit_yaml_profile, profile: issue.cosmosys_item_kind_key) unless type
         data['projects']["p#{issue.project_id}"] ||= {'name' => issue.project.name}
         row = {'type' => type, 'project' => "p#{issue.project_id}", 'subject' => issue.subject,
                'description' => issue.description.to_s, 'source_id' => issue.id, 'csid' => issue.csid,

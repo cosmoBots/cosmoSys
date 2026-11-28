@@ -16,10 +16,10 @@ module Cosmosys
       transfer.events.delete_all
       data = send(:read_workbook)
       manifest = data.fetch('manifest')
-      error!('unsupported_format', "Unsupported ODS format #{manifest['format_version'].inspect}") unless manifest['format_version'] == FORMAT_VERSION
-      error!('missing_export_id', 'Workbook has no export lineage') if manifest['export_id'].blank?
-      error!('project_tree_not_supported', 'Project-tree snapshots cannot yet be materialised as one project') if manifest['include_subprojects'].to_s == '1'
-      error!('unknown_project_profile', "Unknown project profile #{profile_key}") unless ProjectProfileRegistry.registered?(profile_key)
+      error!('unsupported_format', I18n.t(:error_cosmosys_ods_audit_unsupported_format, version: manifest['format_version'].inspect)) unless manifest['format_version'] == FORMAT_VERSION
+      error!('missing_export_id', I18n.t(:error_cosmosys_ods_audit_missing_export)) if manifest['export_id'].blank?
+      error!('project_tree_not_supported', I18n.t(:error_cosmosys_ods_tree_snapshot)) if manifest['include_subprojects'].to_s == '1'
+      error!('unknown_project_profile', I18n.t(:error_cosmosys_ods_profile, profile: profile_key)) unless ProjectProfileRegistry.registered?(profile_key)
       validate_destination!
       validate_source_rows!(data)
       digest = send(:semantic_digest, data)
@@ -40,10 +40,10 @@ module Cosmosys
     end
 
     def apply!
-      raise ImportError, 'Snapshot is not awaiting confirmation' unless transfer.applicable?
-      raise ImportError, 'Only an administrator can materialise project snapshots' unless user.admin?
+      raise ImportError, I18n.t(:error_cosmosys_audit_snapshot_awaiting) unless transfer.applicable?
+      raise ImportError, I18n.t(:error_cosmosys_audit_snapshot_admin) unless user.admin?
       data = send(:read_workbook)
-      raise ImportError, 'Uploaded workbook changed after analysis' unless send(:semantic_digest, data) == transfer.payload_sha256
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_workbook_changed) unless send(:semantic_digest, data) == transfer.payload_sha256
 
       transfer.update!(state: 'applying')
       items, documents, provisional = {}, {}, {}
@@ -79,23 +79,23 @@ module Cosmosys
     def row_project(_row) = destination
 
     def validate_destination!
-      %w[name identifier cscode].each { |field| error!('missing_destination_field', "Destination #{field} is required") if destination_attributes[field].blank? }
-      error!('identifier_taken', 'Destination identifier is already in use') if Project.exists?(identifier: destination_attributes['identifier'])
+      %w[name identifier cscode].each { |field| error!('missing_destination_field', I18n.t(:error_cosmosys_ods_destination_field, field: field)) if destination_attributes[field].blank? }
+      error!('identifier_taken', I18n.t(:error_cosmosys_ods_destination_identifier)) if Project.exists?(identifier: destination_attributes['identifier'])
     end
 
     def validate_source_rows!(data)
       trackers = data.fetch('items').map { |row| row['tracker'] }.reject(&:blank?).uniq
-      (trackers - Tracker.where(name: trackers).pluck(:name)).each { |name| error!('unknown_tracker', "Unknown tracker #{name}") }
+      (trackers - Tracker.where(name: trackers).pluck(:name)).each { |name| error!('unknown_tracker', I18n.t(:error_cosmosys_ods_audit_unknown_tracker, name: name)) }
       send(:validate_duplicate_rows!, data)
       data.fetch('items').each { |row| send(:parse_precedent_references, row['precedent_items']) }
       item_keys = data.fetch('items').map { |row| row['csid'] }.to_set
       document_keys = data.fetch('documents').flat_map { |row| [row['source_id'], row['redmine_id']] }.reject(&:blank?).to_set
       data.fetch('items').each do |row|
-        warning!('external_parent_omitted', "Parent #{row['parent']} is outside the snapshot and will be omitted") if row['parent'].present? && !item_keys.include?(row['parent'])
+        warning!('external_parent_omitted', I18n.t(:error_cosmosys_ods_external_parent, parent: row['parent'])) if row['parent'].present? && !item_keys.include?(row['parent'])
       end
       data.fetch('catalog').each do |row|
-        error!('unknown_catalog_item', "Unknown catalog item #{row['item']}") unless item_keys.include?(row['item'])
-        error!('unknown_catalog_document', "Unknown catalog document #{row['document']}") unless document_keys.include?(row['document'])
+        error!('unknown_catalog_item', I18n.t(:error_cosmosys_ods_audit_unknown_item, item: row['item'])) unless item_keys.include?(row['item'])
+        error!('unknown_catalog_document', I18n.t(:error_cosmosys_ods_audit_unknown_document, document: row['document'])) unless document_keys.include?(row['document'])
       end
     end
 

@@ -77,15 +77,15 @@ module Cosmosys
     end
 
     def apply!
-      raise ImportError, 'Import is not awaiting confirmation' unless transfer.applicable? || transfer.state == 'applying'
-      raise ImportError, 'Import was superseded by a newer import for this project' if transfer.superseded_by_newer_import?
-      raise ImportError, 'The current user cannot edit this project' unless user.allowed_to?(:edit_project, project)
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_awaiting) unless transfer.applicable? || transfer.state == 'applying'
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_superseded) if transfer.superseded_by_newer_import?
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_cannot_edit) unless user.allowed_to?(:edit_project, project)
 
       transfer.update!(state: 'applying')
       report_progress(5, 'verifying_upload')
       current_data = read_workbook
       current_digest = semantic_digest(current_data)
-      raise ImportError, 'Uploaded workbook changed after analysis' unless current_digest == transfer.payload_sha256
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_workbook_changed) unless current_digest == transfer.payload_sha256
 
       result = { 'created_items' => 0, 'updated_items' => 0, 'created_documents' => 0, 'updated_documents' => 0, 'created_catalog_refs' => 0, 'updated_catalog_refs' => 0 }
       resolved_items = {}
@@ -157,7 +157,7 @@ module Cosmosys
       duplicates = (sheet_headers(items).keys & sheet_headers(extra).keys) - ['csid']
       return if duplicates.empty?
 
-      raise ImportError, "Items and ExtraFields repeat columns: #{duplicates.sort.join(', ')}"
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_repeat_columns, columns: duplicates.sort.join(', '))
     end
 
     def with_workbook
@@ -180,7 +180,7 @@ module Cosmosys
 
     def read_rows(workbook, sheet_name, identity_headers, required: true)
       sheet = workbook.worksheets(sheet_name)
-      raise ImportError, "Missing #{sheet_name} sheet" if required && sheet.nil?
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_missing_sheet, sheet_name: sheet_name) if required && sheet.nil?
       return [] unless sheet
 
       headers = sheet_headers(sheet)
@@ -210,14 +210,14 @@ module Cosmosys
       control = workbook.worksheets(control_name) || raise(ImportError, "Missing #{control_name} sheet")
       headers = sheet_headers(control)
       missing = OdsExportService::CONTROL_HEADERS - headers.keys
-      raise ImportError, "#{control_name} lacks #{missing.join(', ')}" if missing.any?
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_control_columns, control_name: control_name, columns: missing.join(', ')) if missing.any?
 
       rows.each do |row|
         number = row.fetch('_row')
         visible_identity = row[visible_key].to_s
         control_identity = normalize_cell(control.cell(number, headers.fetch('row_key')).value)
         unless control_identity == visible_identity
-          raise ImportError.new("#{sheet_name} row #{number} no longer matches #{control_name}; rows must not be inserted, deleted or reordered",
+          raise ImportError.new(I18n.t(:error_cosmosys_ods_audit_control_row, sheet_name: sheet_name, number: number, control_name: control_name),
                                 sheet: sheet_name, row_number: number, field_name: visible_key,
                                 entity_key: visible_identity.presence)
         end
@@ -229,10 +229,10 @@ module Cosmosys
     end
 
     def validate_manifest!(manifest)
-      event!('error', 'unsupported_format', message: "Unsupported ODS format #{manifest['format_version'].inspect}") unless manifest['format_version'] == FORMAT_VERSION
-      event!('error', 'wrong_project', message: "Workbook belongs to #{manifest['project_identifier']}") unless manifest['project_identifier'] == project.identifier
-      event!('error', 'wrong_project_tree', message: 'Workbook belongs to another project tree') unless manifest['project_root_id'].to_i == project.project_root.id
-      event!('error', 'missing_export_id', message: 'Workbook has no export lineage') if manifest['export_id'].blank?
+      event!('error', 'unsupported_format', message: I18n.t(:error_cosmosys_ods_audit_unsupported_format, version: manifest['format_version'].inspect)) unless manifest['format_version'] == FORMAT_VERSION
+      event!('error', 'wrong_project', message: I18n.t(:error_cosmosys_ods_audit_wrong_project, project: manifest['project_identifier'])) unless manifest['project_identifier'] == project.identifier
+      event!('error', 'wrong_project_tree', message: I18n.t(:error_cosmosys_ods_audit_wrong_tree)) unless manifest['project_root_id'].to_i == project.project_root.id
+      event!('error', 'missing_export_id', message: I18n.t(:error_cosmosys_ods_audit_missing_export)) if manifest['export_id'].blank?
     end
 
     def semantic_digest(data)
@@ -270,10 +270,10 @@ module Cosmosys
     def validate_duplicate_rows!(data)
       [['Items', data.fetch('items'), 'row_uuid'], ['Documents', data.fetch('documents'), 'row_uuid'], ['Catalog', data.fetch('catalog'), 'row_uuid']].each do |sheet, rows, field|
         duplicates = rows.map { |row| row[field] }.reject(&:blank?).tally.select { |_key, count| count > 1 }.keys
-        duplicates.each { |key| event!('error', 'duplicate_row_identity', sheet: sheet, entity_key: key, message: "Duplicate row identity #{key}") }
+        duplicates.each { |key| event!('error', 'duplicate_row_identity', sheet: sheet, entity_key: key, message: I18n.t(:error_cosmosys_ods_audit_duplicate_row, key: key)) }
       end
       duplicates = data.fetch('items').map { |row| row['csid'] }.reject(&:blank?).tally.select { |_key, count| count > 1 }.keys
-      duplicates.each { |key| event!('error', 'duplicate_item_source', sheet: 'Items', entity_key: key, message: "Duplicate item identifier #{key}") }
+      duplicates.each { |key| event!('error', 'duplicate_item_source', sheet: 'Items', entity_key: key, message: I18n.t(:error_cosmosys_ods_audit_duplicate_item, key: key)) }
     end
 
     def inspect_rows(rows, entity_type)
@@ -309,9 +309,9 @@ module Cosmosys
       item_keys = data.fetch('items').map { |row| row['csid'] }
       document_keys = data.fetch('documents').flat_map { |row| [row['source_id'], row['redmine_id']] }.reject(&:blank?)
       rows.each do |row|
-        event!('error', 'invalid_catalog_family', row_context(row).merge(message: "Invalid family #{row['family']}")) unless Cosmosys::DocumentCatalogEntry::FAMILIES.include?(row['family'])
-        event!('error', 'unknown_catalog_item', row_context(row).merge(message: "Unknown item #{row['item']}")) unless item_keys.include?(row['item']) || resolve_item_by_key(row['item'])
-        event!('error', 'unknown_catalog_document', row_context(row).merge(message: "Unknown document #{row['document']}")) unless document_keys.include?(row['document']) || resolve_document_by_key(row['document'])
+        event!('error', 'invalid_catalog_family', row_context(row).merge(message: I18n.t(:error_cosmosys_ods_audit_family, family: row['family']))) unless Cosmosys::DocumentCatalogEntry::FAMILIES.include?(row['family'])
+        event!('error', 'unknown_catalog_item', row_context(row).merge(message: I18n.t(:error_cosmosys_ods_audit_unknown_item, item: row['item']))) unless item_keys.include?(row['item']) || resolve_item_by_key(row['item'])
+        event!('error', 'unknown_catalog_document', row_context(row).merge(message: I18n.t(:error_cosmosys_ods_audit_unknown_document, document: row['document']))) unless document_keys.include?(row['document']) || resolve_document_by_key(row['document'])
       end
     end
 
@@ -326,7 +326,7 @@ module Cosmosys
         now = canonical_text(current[field])
         next if proposed == original
         if now != original && now != proposed
-          event!('conflict', 'concurrent_field_change', row_context(row).merge(field_name: field, entity_type: entity_type, entity_key: entity_identifier(entity), message: "#{field} changed in Redmine and ODS", details: { 'base' => original, 'current' => now, 'proposed' => proposed }))
+          event!('conflict', 'concurrent_field_change', row_context(row).merge(field_name: field, entity_type: entity_type, entity_key: entity_identifier(entity), message: I18n.t(:error_cosmosys_ods_audit_changed_field, field: field), details: { 'base' => original, 'current' => now, 'proposed' => proposed }))
           next
         end
         changes[field] = proposed
@@ -335,12 +335,12 @@ module Cosmosys
 
     def validate_new_row_identity!(row, entity_type)
       if row['row_uuid'].blank?
-        event!('error', 'missing_row_uuid', row_context(row).merge(entity_type: entity_type, message: 'New row has no stable UUID'))
+        event!('error', 'missing_row_uuid', row_context(row).merge(entity_type: entity_type, message: I18n.t(:error_cosmosys_ods_audit_row_uuid)))
       end
       if entity_type == 'Item' && row['csid'].blank?
-        event!('error', 'uncalculated_formula', row_context(row).merge(field_name: 'csid', message: 'Items temporary identifier is empty; recalculate and save the workbook'))
+        event!('error', 'uncalculated_formula', row_context(row).merge(field_name: 'csid', message: I18n.t(:error_cosmosys_ods_audit_recalculate_items)))
       elsif entity_type == 'Document' && row['source_id'].blank?
-        event!('error', 'uncalculated_formula', row_context(row).merge(field_name: 'source_id', message: 'Documents temporary identifier is empty; recalculate and save the workbook'))
+        event!('error', 'uncalculated_formula', row_context(row).merge(field_name: 'source_id', message: I18n.t(:error_cosmosys_ods_audit_recalculate_documents)))
       end
     end
 
@@ -400,14 +400,14 @@ module Cosmosys
     def assign_status(issue, name, row)
       status = IssueStatus.find_by(name: name)
       unless status
-        event!('warning', 'unknown_status', row_context(row).merge(field_name: 'status', message: "Unknown status #{name}"))
+        event!('warning', 'unknown_status', row_context(row).merge(field_name: 'status', message: I18n.t(:error_cosmosys_ods_audit_unknown_status, name: name)))
         return
       end
       allowed = issue.new_record? ? [status] : issue.new_statuses_allowed_to(user)
       if issue.new_record? || allowed.include?(status) || issue.status == status
         issue.status = status
       else
-        event!('warning', 'workflow_rejected', row_context(row).merge(field_name: 'status', entity_key: issue.csid, message: "Workflow rejected #{issue.status&.name} -> #{name}"))
+        event!('warning', 'workflow_rejected', row_context(row).merge(field_name: 'status', entity_key: issue.csid, message: I18n.t(:error_cosmosys_ods_audit_workflow, from: issue.status&.name, name: name)))
       end
     end
 
@@ -420,7 +420,7 @@ module Cosmosys
       if candidate && issue.assignable_users.include?(candidate)
         issue.assigned_to = candidate
       else
-        event!('warning', 'unknown_assignee', row_context(row).merge(field_name: 'assignee', message: "Assignee #{login} is not available; current assignment retained"))
+        event!('warning', 'unknown_assignee', row_context(row).merge(field_name: 'assignee', message: I18n.t(:error_cosmosys_ods_audit_assignee, login: login)))
       end
     end
 
@@ -442,7 +442,7 @@ module Cosmosys
         issue = resolved.fetch(row['csid']).reload
         if row.key?('parent')
           parent = row['parent'].present? ? resolved[row['parent']] || resolve_item_by_key(row['parent']) : nil
-          raise ImportError, "Unknown parent #{row['parent']}" if row['parent'].present? && parent.nil?
+          raise ImportError, I18n.t(:error_cosmosys_ods_audit_unknown_parent, parent: row['parent']) if row['parent'].present? && parent.nil?
           # Redmine's parent_issue_id= stores a virtual @parent_issue and only
           # copies it to parent_id from its before_save callback. Therefore
           # changed? remains false until save runs and cannot guard this write.
@@ -507,7 +507,7 @@ module Cosmosys
       split_references(value).map do |entry|
         match = entry.match(/\A(.+?)\s+\((-?\d+)\)\z/)
         unless match
-          raise ImportError, "Invalid precedent reference #{entry.inspect}" if entry.include?('(') || entry.end_with?(')')
+          raise ImportError, I18n.t(:error_cosmosys_ods_audit_invalid_precedent, entry: entry.inspect) if entry.include?('(') || entry.end_with?(')')
 
           next [entry, 0]
         end
@@ -535,7 +535,7 @@ module Cosmosys
         end
         if new_record || safe.key?('category')
           category = DocumentCategory.active.find_by(name: safe.fetch('category', row['category']))
-          raise ImportError, "Unknown document category #{row['category']}" unless category
+          raise ImportError, I18n.t(:error_cosmosys_ods_audit_unknown_category, category: row['category']) unless category
           document.category = category
         end
         document.save!
@@ -556,7 +556,7 @@ module Cosmosys
         catalog_ref = resolve_catalog_ref(row)
         new_record = catalog_ref.nil?
         if catalog_ref && (catalog_ref.issue_id != issue.id || catalog_ref.document_id != document.id || catalog_ref.family != row['family'])
-          raise ImportError, "Persistent catalog reference #{row['markdown_reference']} changed identity"
+          raise ImportError, I18n.t(:error_cosmosys_ods_audit_changed_reference, reference: row['markdown_reference'])
         end
         entry = Cosmosys::DocumentCatalogEntry.find_or_create_for!(document: document, family: row['family'])
         catalog_ref ||= Cosmosys::CatalogRef.new(issue: issue, document_catalog_entry: entry)
@@ -665,16 +665,16 @@ module Cosmosys
     def row_project(row)
       identifier = row['project'].presence || project.identifier
       candidate = project.project_root.self_and_descendants.find_by(identifier: identifier)
-      raise ImportError, "Project #{identifier} is outside the import tree" unless candidate
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_outside_tree, identifier: identifier) unless candidate
       candidate
     end
 
     def tracker_for(name, target_project)
-      raise ImportError, 'Tracker is required for a new item or an explicit tracker change' if name.blank?
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_tracker_required) if name.blank?
 
       tracker = Tracker.find_by(name: name)
-      raise ImportError, "Unknown tracker #{name.inspect}" unless tracker
-      raise ImportError, "Tracker #{name.inspect} is not available in project #{target_project.identifier}" unless target_project.trackers.exists?(tracker.id)
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_unknown_tracker, name: name.inspect) unless tracker
+      raise ImportError, I18n.t(:error_cosmosys_ods_audit_unavailable_tracker, name: name.inspect, project: target_project.identifier) unless target_project.trackers.exists?(tracker.id)
       tracker
     end
 
@@ -732,7 +732,7 @@ module Cosmosys
 
     def normalized_text(value, row, field)
       result = OdsTextNormalizer.call(value)
-      result.repairs.each { |repair| event!('info', "text_#{repair}", row_context(row).merge(field_name: field, message: "Normalised #{repair} in #{field}")) }
+      result.repairs.each { |repair| event!('info', "text_#{repair}", row_context(row).merge(field_name: field, message: I18n.t(:error_cosmosys_ods_audit_text_repair, repair: repair, field: field))) }
       result.text
     end
 
@@ -785,11 +785,11 @@ module Cosmosys
         if %w[Items ExtraFields].include?(sheet.name)
           field = OdsItemFieldRegistry.fields[name]
           if field && field.header != name
-            raise ImportError, "#{sheet.name} has obsolete header #{name}; use #{field.header}"
+            raise ImportError, I18n.t(:error_cosmosys_ods_audit_obsolete_header, sheet: sheet.name, name: name, header: field.header)
           end
           name = OdsItemFieldRegistry.canonical_name(name)
         end
-        raise ImportError, "#{sheet.name} repeats column #{name}" if headers.key?(name)
+        raise ImportError, I18n.t(:error_cosmosys_ods_audit_repeated_header, sheet: sheet.name, name: name) if headers.key?(name)
 
         headers[name] = column
       end

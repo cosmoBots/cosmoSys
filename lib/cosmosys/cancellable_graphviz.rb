@@ -22,10 +22,10 @@ module Cosmosys
           input.close rescue nil
         end
         begin
-          raise Timeout::Error, 'Graphviz preview exceeded its time limit' if deadline && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+          raise Timeout::Error, I18n.t(:error_cosmosys_audit_graphviz_timeout) if deadline && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
           until waiter.join(0.05) && readers.none?(&:alive?) && !writer.alive?
             RenderCancellation.check!
-            raise Timeout::Error, 'Graphviz preview exceeded its time limit' if deadline && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+            raise Timeout::Error, I18n.t(:error_cosmosys_audit_graphviz_timeout) if deadline && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
           end
           writer.value
           completed = true
