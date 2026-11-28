@@ -25,7 +25,15 @@
     const headerLogo = assets.querySelector('.cosmosys-header-logo');
     if (heading && headerLogo && !heading.querySelector('.cosmosys-header-logo')) {
       heading.prepend(headerLogo);
-      heading.classList.toggle('cosmosys-header-has-normal-logo', headerLogo.classList.contains('cosmosys-header-logo--normal'));
+      if (headerLogo.classList.contains('cosmosys-header-logo--normal')) {
+        heading.classList.add('cosmosys-header-has-normal-logo');
+        const reserveLogoSpace = () => {
+          const { width } = headerLogo.getBoundingClientRect();
+          heading.style.setProperty('--cosmosys-header-normal-logo-width', `${width}px`);
+        };
+        reserveLogoSpace();
+        new ResizeObserver(reserveLogoSpace).observe(headerLogo);
+      }
     }
 
     const sidebar = document.querySelector('#main.collapsiblesidebar #sidebar-wrapper');

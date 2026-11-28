@@ -1380,7 +1380,7 @@
 }
 
 #header > h1.cosmosys-header-has-normal-logo {
-  padding-inline-start: 64px;
+  padding-inline-start: max(64px, calc(14px + var(--cosmosys-header-normal-logo-width, 50px)));
 }
 
 .cosmosys-sidebar-brand {
